@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+/render
+/render.log
+/checkfish
+/checkenvelope
+/checkgiants
+/output/
+*.mp4
+*.mov
+*.zip
+/frame*.png

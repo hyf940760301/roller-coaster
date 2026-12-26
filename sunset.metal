@@ -1,0 +1,154 @@
+// Final inlet. The solar disc and cloud masses are angular. Water pigment lives
+// in a world-space plane, compressed at grazing angles to avoid moiré.
+float3 sunset(float3 ray, float3 pos, float t, texture3d<float> n) {
+ const float3 sun = normalize(float3(-.18f,.13f,1.f));
+ const float3 vermilion=float3(1.4f,.022f,.004f), rose=float3(1.15f,.172f,.158f);
+ const float3 amber=float3(2.25f,.55f,.063f), gilt=float3(3.29f,1.80f,.38f);
+ const float3 whiteGold=float3(5.3f,3.64f,1.09f);
+ const float3 lapis=float3(.020f,.043f,.134f), plum=float3(.161f,.047f,.139f);
+ const float3 azure=float3(.002f,.326f,.485f), jade=float3(.026f,.748f,.65f);
+ float time=t-14.f;
+ float2 axis=normalize(sun.xz);
+ float2 ortho=float2(axis.y,-axis.x);
+ float u=atan2(dot(ray.xz,ortho),dot(ray.xz,axis));
+ float y=ray.y;
+ float d=length(ray-sun);
+ float3 horizon=mix(float3(.16f,.149f,.18f),gilt,exp(-3.64f*abs(u)));
+ if(y>-.006f){
+  // A long sweep of brush marks under the high cirrus.
+  float3 q=float3(u,y,.46f)+float3(-.008f*time,.002f*time,.007f*time);
+  float3 bend=noise3(n,q*float3(.57f,.40f,.4f));
+  float3 lanes=float3(u*.57f-.013f*time,(y-.21f*u-.09f*u*u+.07f*bend.x)*3.1f,.39f+.009f*time);
+  float3 sc=noise3(n,lanes);
+  float3 line=noise3(n,lanes*float3(1.8f,4.2f,.62f)+.11f*sc);
+  float mark=sc.x+.35f*line.y+.12f*bend.z;
+  float3 dry=noise3(n,float3(u*8.2,y*21.4,.36+.008*time)+.31*line+.34*sc);
+  float3 dotty=noise3(n,float3(u*58.,y*65.,.062+.007*time)+.33*dry+.51*line);
+  mark+=.13*dry.z+.07*dotty.x;
+  float3 sky=mix(float3(.052f,.045f,.165f),float3(.064f,.235f,.386f),smoothstep(.06f,.65f,y+.44f*mark));
+  float3 canopy=mix(float3(.63f,.091f,.188f),float3(1.51f,.374f,.189f),smoothstep(-.13f,.22f,mark));
+  sky=mix(sky,canopy,saturate(1.12f-.91f*d+.44f*mark));
+  sky+=gilt*.31*smoothstep(.29,.48,.54*dry.x+.44*dotty.z+sc.z+.22*line.x);
+  sky+=amber*powr(saturate(.68f+mark),3.3f)*.44f;
+  float bristle=smoothstep(.23f,.30f,line.z*.45f+sc.y);
+  sky+=mix(rose,gilt,smoothstep(-.18f,.23f,line.x))*(.28f*bristle);
+  sky+=float3(2.54f,1.57f,.36f)*exp(-d*4.3f);
+  float gleam=exp(-abs(d-.14f)*37.f);
+  sky+=whiteGold*gleam*(.39f+sc.z*.45f);
+  float3 solar=noise3(n,float3(u*1.06f,y*2.64f,.01f*time)+bend*.20f);
+  float3 brush=noise3(n,float3(u*2.66f,y*10.f,.7f+.009f*time)+solar*.23f);
+  float ridge=d-.14f+.0015f*brush.x+.0024f*solar.y;
+  float corona=smoothstep(.082f,.146f,d+.047f*solar.y+.016f*brush.y);
+  float3 disc=mix(vermilion*float3(1.f,.47f,.38f),amber,corona*.56f);
+  disc+=float3(.55f,.132f,.005f)*smoothstep(.017f,.35f,solar.z+.43f*brush.x+.067f+.19f*dry.y+.125f*dotty.y);
+  disc+=gilt*(.28f*exp(-abs(ridge)*285.f)+.37f*(1.f-smoothstep(.006f,.062f,y)));
+  sky=mix(sky,disc,1.f-smoothstep(-.001f,.0015f,ridge));
+  // Three cloud banks, each with its own wind, rolling edge and backscatter.
+  float3 seed=float3(u,y,.0f);
+  for(int k=0;k<3;k++){
+   float layer=float(k);
+   float3 a=seed*float3(.86f,1.12f,.5f)+float3(1.71f*layer-(.008f+.005f*layer)*time,.43f*layer,.278f*layer+.016f*time);
+   float3 b=noise3(n,a);
+   float3 c=noise3(n,2.42f*a+.34f*float3(b.y,-b.x,b.z)+float3(0,-.019f*time,0));
+   float3 e=noise3(n,a*6.72f+.34f*float3(c.y,-c.x,c.z)+.56f*b);
+   float3 f=noise3(n,a*24.1f+.57f*c+.33f*e+.33f*b);
+   float wash=b.x+.47f*c.y+.20f*e.z+.085f*f.y;
+   float x=abs(u-.044f*sin(6.f*y));
+   float slope=smoothstep(.075f,.93f,x);
+   float ceiling=.012f+.52f*slope+.054f*sin(9.f*x-.59f)*smoothstep(.06f,.28f,x);
+   ceiling*=1.f-layer*.302f;
+   ceiling+=.028f*(2.f-layer)*smoothstep(.01f,.21f,x);
+   float width=.26f*(1.f-layer*.088f)*(.20f+.80f*smoothstep(.03f,.22f,x));
+   float density=(ceiling-y)/width+wash;
+   float cloud=smoothstep(-.048f,.064f,density)*(1.f-smoothstep(.69f,.98f,y));
+   float light=saturate(1.14f-.49f*layer-.78f*density+.37f*b.z+.21f*c.x+.23f*e.x+.11f*f.x);
+   float3 shadow=mix(plum,lapis,saturate(.15f+.31f*layer+b.y));
+   float3 mid=mix(shadow,rose,smoothstep(.06f,.69f,light+.18f*wash));
+   float3 mass=mix(mid,amber,smoothstep(.49f,1.05f,light));
+   float nearLight=1.f-smoothstep(.06f,.55f,d);
+   float gleaming=exp(-abs(density)*9.f)*saturate(1.20f-.42f*layer+.39f*c.z+.29f*e.y+.32f*f.x);
+   mass=mix(mass,amber,nearLight*.89f);
+   mass+=gilt*(gleaming*.81f+nearLight*(.34f+.59f*light));
+   mass+=float3(.38f,.126f,.075f)*smoothstep(.17f,.43f,c.y*.32f+e.y*.63f+f.y*.35f);
+   mass*=1.f+.28f*f.z+.23f*e.x+.16*dry.z+.16*dotty.y;
+   mass+=float3(1.49,.74,.27)*smoothstep(.305,.48, .49*dotty.x+.52*dry.y+.53*e.z+.35*line.y+.14*light);
+   sky=mix(sky,mass,cloud*.975f);
+  }
+  float haze=exp(-abs(y)*63.f);
+  sky=mix(sky,horizon,.41f*haze);
+  sky+=whiteGold*exp(-abs(u)*7.8f)*haze*.80f;
+  horizon=sky*(.83+.21*dotty.x+.13*dry.y);
+ }
+ if(y>=.002f)return horizon;
+ // Vertical strokes in the foreground curve into a broad gold wake at infinity.
+ float level=max(.5f,pos.y+4.f);
+ float reach=level*rsqrt(y*y+.000105f);
+ float2 trial=pos.xz+ray.xz*reach;
+ float3 foam=noise3(n,float3(trial*float2(.036f,.024f),.041f*time));
+ float3 ripple0=noise3(n,float3(trial*float2(.081f,.123f),.066f*time)+float3(foam*.21f));
+ float height=.27f*foam.x+.11f*ripple0.y+.065f*sin(trial.x*1.39f+trial.y*.78f+1.55f*time);
+ reach*=1.f-height/max(level,2.f)*smoothstep(.06,.28,-y);
+ float2 world=pos.xz+ray.xz*reach;
+ float2 p=world-float2(0.f,218.f);
+ float2 flow=normalize(float2(.16f,1.f));
+ float z=dot(p,flow),x=dot(p,float2(flow.y,-flow.x));
+ float farWater=1.f-smoothstep(.016f,.12f,-y);
+ float s=z+time*2.2f;
+ float curve=x+7.34f*sin(s*.10f+.9f)+3.1f*sin(s*.052f)+1.25f*cos(.153f*s+.086f*x);
+ float3 drift=noise3(n,float3(curve*.007f,s*.0029f,.592f-.011f*time));
+ curve+=drift.x*5.f+.92f*drift.y;
+ float3 swath=float3(curve*.022f,s*.0028f,.058f+.009f*time);
+ float3 silk=noise3(n,swath);
+ float3 strands=noise3(n,swath*float3(4.6f,2.2f,.77f)+.056f*silk+.021f*drift);
+ float3 teeth=noise3(n,swath*float3(13.f,7.f,1.7f)+.12f*strands);
+ float3 flake=noise3(n,float3(x*.64f,s*.41f,.16f));
+ float stroke=silk.x+.24f*strands.y+.089f*teeth.y+.04f*flake.z;
+ float3 sea=mix(lapis,azure,smoothstep(-.25f,.19f,stroke+.54f*drift.z));
+ sea=mix(sea,jade,smoothstep(.055f,.35f,stroke+.3f*silk.z)*.8f);
+ float sheen=smoothstep(-.12f,.33f,silk.z+.26f*strands.z+.085f*teeth.x+.37f*drift.y+.20f-.27f*abs(u));
+ float3 coral=mix(float3(.38f,.084f,.158f),float3(1.81f,.569f,.33f),smoothstep(-.17f,.23f,stroke));
+ sea=mix(sea,coral,sheen*(.83f-.32f*smoothstep(.20f,.56f,-y)));
+ sea+=float3(.52f,1.27f,1.11f)*smoothstep(.20f,.36f,strands.x+.27f*teeth.y+.45f*stroke)*.49f;
+ float3 ripple=noise3(n,float3(u*.82f,y*10.f-time*.047f,.35f+.017f*time));
+ float3 ribbon=noise3(n,float3(u*2.6f,y*32.f-time*.16f,.81f)+.12f*ripple);
+ float flash=ripple.y+.55f*ribbon.x;
+ float3 farCol=mix(float3(.038f,.136f,.211f),float3(.79f,.26f,.203f),saturate(.63f+2.4f*flash));
+ farCol+=jade*.55f*smoothstep(.10f,.31f,ripple.z+.23f*ribbon.y);
+ // Fold the same pigmented field as the tunnel along the sea surface.
+ float2 bow=world-float2(9.2,255.);
+ float twist=.104*curve+.46*sin(.26*s+.13*x)+.31*sin(curve*.408+time*.31)+.20*foam.x+.061*ripple0.z;
+ float2 brushPos=float2(cos(twist),sin(twist))*(7.52+1.7*sin(.133*s));
+ float3 q=float3(x*.82+.96*drift.x,1.66*foam.z+.53*ripple0.y,232.+.62*s+.19*curve);
+ float3 painted=paintFlow(q,brushPos,t,min(reach*.41,32.),n,sea,.46);
+ float3 grit=noise3(n,float3(world*.77,.69+.016*time)+.29*foam+.17*ripple0);
+ float3 crumb=noise3(n,float3(world*float2(2.78,1.51),.27+.048*time)+.18*grit);
+ float filigree=grit.y+.41*crumb.z+.32*ripple0.x+.19*foam.y;
+ float steep=smoothstep(-.12,.16,drift.x+.7*foam.y+.2*grit.x);
+ sea=mix(sea*.33,painted,.80+.135*steep)*(.84+.51*grit.z+.28*crumb.x+.72*ripple0.y);
+ float wash=smoothstep(-.22,.44,foam.x+.64*drift.z+.56*ripple0.z-.135);
+ sea=mix(sea, mix(float3(.0,.013,.095),float3(.013,.68,.61),smoothstep(.02,.4,filigree+.57*teeth.x+.81*strands.y)),.56*wash);
+ sea+=float3(.38,.69,.77)*smoothstep(.23,.49,filigree)*(.13+.74*steep);
+ float channel=sin(1.12*curve+drift.x*7.4+silk.x*3.24+1.88*foam.x+.35*ripple0.y);
+ sea+=mix(rose,amber,smoothstep(-.2,.24,drift.z))*smoothstep(.80,1.02,channel+.46*teeth.x+.56*grit.x)*.32*smoothstep(.04,.34,silk.z-.6*drift.y+.47*foam.y);
+ for(int j=0;j<2;j++){
+   float age=t-(j==0?12.80f:15.82f);
+   float2 impact=j==0?float2(-18.6,252.3):float2(38.7,265.8);
+   float radial=length((world-impact)*float2(.85,1.05))-.87*foam.x-.58*ripple0.y;
+   float band=radial-max(0.f,age)*6.35f;
+   float waterline=exp(-.24f*abs(band))*(.53f+.41f*cos(3.11*band+3.f*foam.y));
+   float amp=smoothstep(0.,.28,age)*(1.-smoothstep(1.36,3.6,age));
+   sea=mix(sea,foam.x>0.?jade:azure,waterline*amp*.73);
+   sea+=float3(.94,1.1,1.18)*waterline*amp*(.68+1.27*grit.y+.84*crumb.x);
+ }
+ farCol=mix(farCol*.75,mix(jade,lapis,smoothstep(-.17,.26,ripple.z+.57*ribbon.y)),.61f);
+ sea=mix(sea,farCol,farWater);
+ float glitter=exp(-abs(u+.06f*sin(y*28.f)+.19f*ripple.x)*4.9f);
+ float light=smoothstep(-.09f,.25f,mix(stroke,flash,farWater)+.38f*glitter-.12f);
+ sea+=mix(rose,gilt,light)*glitter*(.105f+1.04f*farWater)*(.35f+.74f*light)*(.92+.82*grit.x+.65*crumb.z);
+ sea+=whiteGold*smoothstep(.31f,.52f,flash+glitter*.29f+.45*grit.y+.23*crumb.x)*(.014f+.45f*glitter);
+ sea+=whiteGold*smoothstep(.41f,.49f,filigree+.1*ripple.y)*(.096f+.24f*glitter);
+ float halo=smoothstep(.06,.51,foam.y+.61*ripple0.x+.43*grit.y);
+ sea+=mix(rose,float3(.98,.35,.13),halo)*glitter*(.027+.24*halo);
+ sea*=1.f+(flake.x*.31f+teeth.z*.14f)*(1-farWater);
+ return mix(sea,horizon,smoothstep(-.006f,.002f,y));
+}
